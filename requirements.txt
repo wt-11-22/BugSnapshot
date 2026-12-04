@@ -1,0 +1,12 @@
+
+# BugSnapshot v0.3
+#
+# Python 3.8+
+# Current implementation uses Python standard library only.
+#
+# No third-party Python packages are currently required.
+#
+# Windows-specific functionality uses built-in Windows tools:
+# - PowerShell
+# - Windows Event Log
+# - ipconfig

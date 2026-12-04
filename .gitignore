@@ -1,0 +1,53 @@
+﻿# Python cache
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Local diagnostic data and generated reports
+/data/
+*.db
+*.sqlite
+*.sqlite3
+*.log
+*.zip
+
+# Environment variables and local configuration
+.env
+.env.*
+!.env.example
+*.local
+local_settings.py
+secrets.*
+
+# Private keys and certificates
+*.pem
+*.key
+*.p12
+*.pfx
+*.crt
+*.cer
+
+# Editor and operating-system files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# Build and distribution artifacts
+build/
+dist/
+*.egg-info/
+
+# Backup files
+*.bak
+*.backup
+*.old
