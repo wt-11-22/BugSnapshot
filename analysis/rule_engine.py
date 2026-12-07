@@ -297,6 +297,140 @@ RULES = [
             "检查运行账户、文件和目录访问权限，"
             "确认程序是否具有执行当前操作所需的权限。"
         )
+    },
+    {
+        "id": "R009",
+        "name": "Windows 蓝屏或系统崩溃",
+        "category": "系统稳定性异常",
+        "patterns": [
+            r"蓝屏",
+            r"blue screen",
+            r"bsod",
+            r"bug\s?check",
+            r"系统崩溃",
+            r"kernel panic",
+            r"stop error",
+            r"IRQL_NOT_LESS_OR_EQUAL",
+            r"PAGE_FAULT_IN_NONPAGED_AREA",
+            r"SYSTEM_SERVICE_EXCEPTION"
+        ],
+        "cause": "可能与设备驱动、硬件状态或系统文件异常有关。",
+        "recommendation": (
+            "检查最近安装或更新的驱动与硬件变更，"
+            "查看 C:\\Windows\\Minidump 下的蓝屏转储文件，"
+            "并结合事件查看器中的 BugCheck 记录进一步分析。"
+            "蓝屏原因通常需要结合转储文件才能确认。"
+        )
+    },
+    {
+        "id": "R010",
+        "name": "设备驱动异常",
+        "category": "驱动异常",
+        "patterns": [
+            r"驱动加载失败",
+            r"驱动.*异常",
+            r"driver.*fail",
+            r"failed.*driver",
+            r"device driver",
+            r"driver.*not found",
+            r"驱动签名",
+            r"驱动.*缺失"
+        ],
+        "cause": "可能与驱动版本不兼容、签名异常或驱动文件缺失有关。",
+        "recommendation": (
+            "检查设备管理器中的设备状态、驱动版本与签名，"
+            "确认最近是否更新过驱动或系统，"
+            "必要时回滚驱动或安装设备厂商提供的官方版本。"
+        )
+    },
+    {
+        "id": "R011",
+        "name": "Windows 更新失败",
+        "category": "系统更新异常",
+        "patterns": [
+            r"windows update",
+            r"更新失败",
+            r"update.*fail",
+            r"failed.*update",
+            r"补丁.*失败",
+            r"0x8007[0-9a-f]{2}",
+            r"KB\d{6,}",
+            r"安装.*更新"
+        ],
+        "cause": "可能与更新服务状态、网络连接或系统文件完整性有关。",
+        "recommendation": (
+            "检查 Windows Update 服务状态、网络连接和磁盘剩余空间，"
+            "查看更新错误代码，"
+            "必要时运行系统文件检查后再重试更新。"
+        )
+    },
+    {
+        "id": "R012",
+        "name": "系统文件损坏或缺失",
+        "category": "系统文件异常",
+        "patterns": [
+            r"系统文件.*损坏",
+            r"system file.*corrupt",
+            r"corrupt.*system file",
+            r"sfc.*(error|fail)",
+            r"文件损坏",
+            r"missing.*\.dll",
+            r"\.dll.*not found",
+            r"找不到.*\.dll",
+            r"系统文件.*缺失"
+        ],
+        "cause": "可能与系统文件损坏、缺失或被替换有关。",
+        "recommendation": (
+            "以管理员身份运行 sfc /scannow 检查系统文件完整性，"
+            "如仍有问题可结合 DISM 工具修复系统映像，"
+            "并核对最近是否安装过可能修改系统文件的软件。"
+        )
+    },
+    {
+        "id": "R013",
+        "name": "账户登录或认证异常",
+        "category": "账户与认证异常",
+        "patterns": [
+            r"登录失败",
+            r"login failed",
+            r"logon failure",
+            r"authentication failed",
+            r"认证失败",
+            r"账户锁定",
+            r"account locked",
+            r"密码错误",
+            r"invalid password",
+            r"凭据.*失败"
+        ],
+        "cause": "可能与凭据错误、账户策略或认证服务状态有关。",
+        "recommendation": (
+            "检查账户是否被锁定、密码是否正确，"
+            "以及认证相关服务是否正常，"
+            "并核对最近是否修改过账户或安全策略。"
+        )
+    },
+    {
+        "id": "R014",
+        "name": "进程无响应或死锁",
+        "category": "应用程序异常",
+        "patterns": [
+            r"进程无响应",
+            r"程序无响应",
+            r"not responding",
+            r"application hang",
+            r"hang detected",
+            r"应用挂起",
+            r"进程卡死",
+            r"程序卡死",
+            r"deadlock",
+            r"死锁"
+        ],
+        "cause": "可能与程序逻辑阻塞、资源等待或线程死锁有关。",
+        "recommendation": (
+            "记录无响应进程的 PID、模块与等待资源，"
+            "查看应用程序日志和事件查看器中的 Hang 事件，"
+            "必要时采集进程转储文件分析调用栈。"
+        )
     }
 ]
 
