@@ -5,6 +5,8 @@ from datetime import datetime, timedelta
 from pathlib import Path
 import threading
 import os
+import platform
+import webbrowser
 
 from collector.system_info import collect_system_info
 from collector.event_collector import collect_windows_events
@@ -237,7 +239,7 @@ class BugSnapshotApp(tk.Tk):
         now = datetime.now()
 
         self.session = {
-            "id": now.strftime("%Y%m%d_%H%M%S"),
+            "id": now.strftime("%Y%m%d_%H%M%S_%f")[:-3],
             "started_at": now.isoformat(timespec="seconds"),
             "ended_at": None,
             "fault_at": None,
@@ -643,14 +645,16 @@ class BugSnapshotApp(tk.Tk):
             )
             return
 
-        try:
-            # 使用 Windows 文件关联打开指定 HTML 文件
-            os.startfile(str(report_path.resolve()))
+        target = str(report_path.resolve())
 
-            self.write_log(
-                "已请求 Windows 打开历史报告：" +
-                str(report_path.resolve())
-            )
+        try:
+            # Windows 使用文件关联打开；其他平台回退到默认浏览器。
+            if platform.system() == "Windows" and hasattr(os, "startfile"):
+                os.startfile(target)
+            else:
+                webbrowser.open("file:///" + target.lstrip("/"))
+
+            self.write_log("已请求打开历史报告：" + target)
 
         except Exception as exc:
 
@@ -679,13 +683,17 @@ class BugSnapshotApp(tk.Tk):
             )
             return
 
-        try:
-            os.startfile(str(zip_path.resolve()))
+        target = str(zip_path.resolve())
 
-            self.write_log(
-                "已请求 Windows 打开历史诊断包：" +
-                str(zip_path.resolve())
-            )
+        try:
+            # ZIP 诊断包最适合用系统文件管理器打开。
+            if platform.system() == "Windows" and hasattr(os, "startfile"):
+                os.startfile(target)
+            else:
+                # 非 Windows 下打开所在目录，提示用户手动查看。
+                webbrowser.open("file:///" + str(zip_path.parent).lstrip("/"))
+
+            self.write_log("已请求打开历史诊断包：" + target)
 
         except Exception as exc:
 

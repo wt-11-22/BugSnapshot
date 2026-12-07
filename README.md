@@ -196,6 +196,12 @@ BugSnapshot_v0.3/
 ├── README.md
 ├── requirements.txt
 ├── .gitignore
+├── run.bat                 # 一键启动脚本
+├── run_tests.bat           # 一键运行测试
+│
+├── packaging/              # exe 打包配置（可选）
+│   ├── BugSnapshot.spec
+│   └── build.bat
 │
 ├── analysis/
 │   ├── __init__.py
@@ -240,6 +246,9 @@ BugSnapshot_v0.3/
     ├── test_repair.py
     ├── test_repair_database.py
     ├── test_report_time.py
+    ├── test_report_table.py        # 报告表格结构回归测试
+    ├── test_zip_exporter.py        # ZIP 导出测试
+    ├── test_main_robustness.py     # 入口健壮性测试
     └── test_rule_engine.py
 ```
 
@@ -296,11 +305,41 @@ python -m pip install -r requirements.txt
 
 ### 5. 启动程序
 
+**方式一：双击启动（推荐）**
+
+直接双击项目根目录下的 `run.bat`。脚本会自动检查 Python 和 tkinter 环境，
+发现问题时给出明确提示，避免"窗口一闪而过"。
+
+**方式二：命令行启动**
+
 ```powershell
 python main.py
 ```
 
 程序启动后，通过图形界面进行故障采集、日志导入、诊断分析和报告查看。
+
+若程序发生未预期的崩溃，完整堆栈会写入 `data/crash_log.txt`，便于排查。
+
+### 6. 运行测试
+
+双击 `run_tests.bat`，或在项目根目录执行：
+
+```powershell
+python -m unittest discover -s tests -v
+```
+
+### 7. 打包为 exe（可选）
+
+如需生成可分发给未安装 Python 用户的 Windows 程序：
+
+1. 安装 PyInstaller：`python -m pip install pyinstaller`
+2. 双击 `packaging/build.bat`，或执行：
+   ```powershell
+   python -m PyInstaller packaging/BugSnapshot.spec --noconfirm
+   ```
+3. 打包结果在 `dist/BugSnapshot/BugSnapshot.exe`（onedir 模式，需分发整个目录）。
+
+打包程序会在 exe 同级的 `data` 目录保存数据库和报告，请确保该目录可写。
 
 ## 七、自动化测试
 
@@ -332,11 +371,17 @@ python -m unittest discover -s tests -v
 当前开发环境中的测试结果：
 
 ```text
-Ran 48 tests
+Ran 58 tests
 OK
 ```
 
-该结果代表当前开发环境下已有的 48 项自动化测试通过，不代表所有 Windows 设备和实际故障场景均已验证。
+该结果代表当前开发环境下已有的 58 项自动化测试通过，不代表所有 Windows 设备和实际故障场景均已验证。
+
+新增的测试覆盖：
+
+- 报告 HTML 表格结构（表头列数与数据行一致，防止表格错位）。
+- ZIP 诊断包导出与输入校验。
+- 程序入口崩溃日志的写入与容错。
 
 ## 八、安全与隐私
 
@@ -430,6 +475,31 @@ BugSnapshot 是一个用于 Windows 故障信息采集、辅助诊断和受控�
 用户在执行任何系统修复操作前，应确认操作内容及其潜在影响，并自行承担相应风险。
 
 本项目不应被视为专业系统维护、数据恢复或安全应急服务的替代品。
+
+---
+
+## 十二、v0.3 完善记录
+
+本版本在原有功能基础上完成以下完善，功能边界和安全原则保持不变：
+
+**缺陷修复**
+
+- 修复 HTML 报告中"自动故障分析"表格表头少一列（已知问题标记）导致的数据错位。
+- 修复 HTML 报告中"Windows 原始事件"表格表头少一列（已知问题标记）导致的数据错位。
+
+**健壮性加固**
+
+- 程序入口增加顶层异常兜底：崩溃时写入 `data/crash_log.txt` 并给出可读提示。
+- ZIP 导出增加输入校验，避免生成不完整诊断包。
+- 采集会话 ID 精确到毫秒，避免同一秒内重复采集覆盖历史记录。
+- 历史报告/诊断包打开逻辑兼容非 Windows 环境。
+- 规范系统信息采集模块的时间导入写法。
+
+**工程完善**
+
+- 新增 `run.bat`、`run_tests.bat`，支持一键启动与一键测试。
+- 新增 `packaging/` 目录，提供 PyInstaller 打包配置与脚本。
+- 自动化测试从 48 项扩充到 58 项，覆盖上述修复与加固点。
 
 ---
 

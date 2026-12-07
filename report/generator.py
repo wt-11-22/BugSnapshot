@@ -1583,6 +1583,7 @@ __ANALYSIS_SUMMARY__
 <th>距离故障时间</th>
 <th>判断依据</th>
 <th>建议排查方向</th>
+<th>已知问题标记</th>
 </tr>
 
 __ANALYSIS_ROWS__
@@ -1641,6 +1642,7 @@ __CORRELATION_ROWS__
 <th>来源</th>
 <th>日志</th>
 <th>消息</th>
+<th>已知问题标记</th>
 </tr>
 
 __EVENT_ROWS__

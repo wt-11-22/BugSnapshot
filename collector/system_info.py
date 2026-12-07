@@ -1,7 +1,8 @@
+import os
 import platform
 import socket
-import os
 import subprocess
+from datetime import datetime
 
 def _powershell(command):
     try:
@@ -24,7 +25,7 @@ def collect_system_info():
     cpu = _powershell("(Get-CimInstance Win32_Processor | Select-Object -First 1 -ExpandProperty Name)")
     gpu = _powershell("(Get-CimInstance Win32_VideoController | Select-Object -ExpandProperty Name) -join '; '")
     return {
-        "collected_at": __import__("datetime").datetime.now().isoformat(timespec="seconds"),
+        "collected_at": datetime.now().isoformat(timespec="seconds"),
         "os": platform.platform(),
         "windows_version": platform.version(),
         "computer_name": socket.gethostname(),
