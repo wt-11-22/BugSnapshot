@@ -12,6 +12,14 @@ from analysis.rule_engine import (
     parse_datetime as normalize_datetime,
     is_ignored_known_r001_event
 )
+from report.interactive import (
+    INTERACTIVE_CSS,
+    INTERACTIVE_JS,
+    build_nav,
+    build_toolbar,
+    build_backtop,
+    build_correlation_graph,
+)
 
 
 # =========================================================
@@ -620,12 +628,17 @@ def generate_html_report(session, output_path):
             else "普通事件"
         )
         cells += "<td>{}</td>".format(escape(known_label))
-        event_rows += "<tr>{}</tr>".format(cells)
+        level = str(event.get("level", ""))
+        event_rows += (
+            '<tr data-row data-filter-group="events" data-level="{}">'
+            "{}</tr>"
+        ).format(escape(level), cells)
 
     if not event_rows:
 
         event_rows = (
-            '<tr><td colspan="7">没有采集到 Windows 事件。</td></tr>'
+            '<tr data-empty-for="events"><td colspan="7">'
+            "没有采集到 Windows 事件。</td></tr>"
         )
 
     # -----------------------------------------------------
@@ -766,7 +779,8 @@ def generate_html_report(session, output_path):
             )
 
         timeline_rows += (
-            '<tr class="{}">'
+            '<tr class="{}" data-row data-filter-group="timeline" '
+            'data-level="{}">'
             "<td>{}</td>"
             "<td>{}</td>"
             "<td>{}</td>"
@@ -776,6 +790,7 @@ def generate_html_report(session, output_path):
             "</tr>"
         ).format(
             row_class,
+            escape(str(item.get("level", ""))),
             escape(item["time"]),
             escape(item["type"]),
             escape(item["source"]),
@@ -787,7 +802,7 @@ def generate_html_report(session, output_path):
     if not timeline_rows:
 
         timeline_rows = (
-            '<tr><td colspan="6">'
+            '<tr data-empty-for="timeline"><td colspan="6">'
             "没有可用于时间线分析的记录。"
             "</td></tr>"
         )
@@ -890,6 +905,8 @@ def generate_html_report(session, output_path):
             "</td></tr>"
         )
 
+    correlation_graph = build_correlation_graph(correlations)
+
     # -----------------------------------------------------
     # 十、统计自动故障分析结果
     # -----------------------------------------------------
@@ -932,7 +949,8 @@ def generate_html_report(session, output_path):
             )
 
         analysis_rows += (
-            '<tr class="{}">'
+            '<tr class="{}" data-row data-filter-group="analysis" '
+            'data-level="{}">'
             "<td>{}</td>"
             "<td>{}</td>"
             "<td>{}</td>"
@@ -951,6 +969,7 @@ def generate_html_report(session, output_path):
             "</tr>"
         ).format(
             priority_class,
+            escape(str(item.get("priority", "低"))),
             escape(str(item.get("priority", "低"))),
             escape(str(item.get("rule_id", "未知"))),
             escape(str(item.get("category", "未知"))),
@@ -1460,13 +1479,15 @@ pre {
     }
 }
 
+__INTERACTIVE_CSS__
+
 </style>
 
 </head>
 
 <body>
 
-<main>
+<main id="top">
 
 <h1>BugSnapshot 故障诊断报告</h1>
 
@@ -1477,19 +1498,21 @@ pre {
 请人工核对原始证据。
 </div>
 
-<h2>一、任务信息</h2>
+__BS_TOOLBAR__
+
+<h2 id="sec-task">一、任务信息</h2>
 
 <table>
 __TASK_ROWS__
 </table>
 
-<h2>二、系统信息</h2>
+<h2 id="sec-system">二、系统信息</h2>
 
 <table>
 __SYSTEM_ROWS__
 </table>
 
-<h2>三、故障时间线</h2>
+<h2 id="sec-timeline">三、故障时间线</h2>
 
 <p>
 时间线将全部 Windows 事件和能够识别时间的程序日志按发生时间排序。
@@ -1517,7 +1540,7 @@ __TIMELINE_ROWS__
 
 </div>
 
-<h2>四、Windows 重复事件汇总</h2>
+<h2 id="sec-summary">四、Windows 重复事件汇总</h2>
 
 <p>
 按照事件来源、事件 ID 和日志名称进行分组。
@@ -1549,7 +1572,7 @@ __SUMMARY_ROWS__
 
 </div>
 
-<h2>五、自动故障分析</h2>
+<h2 id="sec-analysis">五、自动故障分析</h2>
 
 <div class="notice">
 __ANALYSIS_SUMMARY__
@@ -1592,7 +1615,7 @@ __ANALYSIS_ROWS__
 
 </div>
 
-<h2>六、多条异常线索关联分析</h2>
+<h2 id="sec-correlation">六、多条异常线索关联分析</h2>
 
 <div class="notice">
 本部分用于寻找不同来源异常记录之间的时间关联。
@@ -1624,12 +1647,21 @@ __CORRELATION_ROWS__
 
 </div>
 
+<h3>线索关联图</h3>
+
+<p class="bs-filter-note">
+节点内的编号是命中的规则 ID；连线表示两条线索在时间窗口内相关联。
+橙色节点表示较高关注级别的关联组。关联不等于因果。
+</p>
+
+__CORRELATION_GRAPH__
+
 <p>
 关联组按照线索之间的时间距离和来源建立。
 如果多个线索通过其他线索间接连接，也可能被归入同一关联组。
 </p>
 
-<h2>七、Windows 原始事件（普通诊断事件最多 200 条；已知问题事件另行完整保留）</h2>
+<h2 id="sec-events">七、Windows 原始事件（普通诊断事件最多 200 条；已知问题事件另行完整保留）</h2>
 
 <div class="table-scroll">
 
@@ -1651,17 +1683,17 @@ __EVENT_ROWS__
 
 </div>
 
-<h2>八、导入的程序日志（原始内容）</h2>
+<h2 id="sec-logs">八、导入的程序日志（原始内容）</h2>
 
 __LOG_SECTIONS__
 
-<h2>九、采集说明</h2>
+<h2 id="sec-notes">九、采集说明</h2>
 
 <ul>
 __NOTES__
 </ul>
 
-<h2>十、隐私检查</h2>
+<h2 id="sec-privacy">十、隐私检查</h2>
 
 <p>
 请检查日志、事件消息和附件是否包含用户名、文件路径、
@@ -1669,6 +1701,11 @@ __NOTES__
 </p>
 
 </main>
+
+__BS_NAV__
+__BS_BACKTOP__
+
+__INTERACTIVE_JS__
 
 </body>
 </html>
@@ -1691,7 +1728,26 @@ __NOTES__
         "__NOTES__": notes,
         "__COLLECTION_LIMIT_NOTICE__": escape(
             collection_limit_notice
-        )
+        ),
+        "__INTERACTIVE_CSS__": INTERACTIVE_CSS,
+        "__INTERACTIVE_JS__": INTERACTIVE_JS,
+        "__BS_TOOLBAR__": build_toolbar(
+            ["错误", "警告", "高", "中", "低"]
+        ),
+        "__BS_NAV__": build_nav([
+            ("sec-task", "任务信息"),
+            ("sec-system", "系统信息"),
+            ("sec-timeline", "故障时间线"),
+            ("sec-summary", "重复事件汇总"),
+            ("sec-analysis", "自动故障分析"),
+            ("sec-correlation", "线索关联分析"),
+            ("sec-events", "Windows 原始事件"),
+            ("sec-logs", "程序日志"),
+            ("sec-notes", "采集说明"),
+            ("sec-privacy", "隐私检查"),
+        ]),
+        "__BS_BACKTOP__": build_backtop(),
+        "__CORRELATION_GRAPH__": correlation_graph,
     }
 
     for marker, value in replacements.items():

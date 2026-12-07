@@ -20,6 +20,7 @@
 import re
 import threading
 import tkinter as tk
+from datetime import datetime, timedelta
 from tkinter import ttk, messagebox
 
 from analysis.rule_engine import analyze_faults
@@ -30,11 +31,27 @@ from repair.service_inspector import (
     extract_service_name,
     inspect_service,
 )
-from storage.database import save_repair_record, list_repair_records
+from repair.verifier import (
+    build_verification,
+    SUGGESTED_RESOLVED,
+)
+from collector.event_collector import collect_windows_events
+from storage.database import (
+    save_repair_record,
+    list_repair_records,
+    save_verification_check,
+    list_verification_checks,
+)
 
 
 ACTION_NAMES = {
     "flush_dns_cache": "清理本机 Windows DNS 解析缓存",
+}
+
+VERIFY_SUGGESTION_LABELS = {
+    "resolved": "建议：可能已解决（仍需人工确认）",
+    "unresolved": "建议：仍未解决",
+    "inconclusive": "建议：数据不足，无法判断",
 }
 
 
@@ -125,6 +142,8 @@ class RepairCenter(tk.Toplevel):
         self.plans = []
         self._closing = False
         self._working = False
+        self._verifying = False
+        self._last_repair = None  # {"plan": ..., "executed_at": datetime}
 
         self.title("BugSnapshot - 故障修复中心")
         self.geometry("1050x740")
@@ -262,6 +281,14 @@ class RepairCenter(tk.Toplevel):
             command=self._refresh_history,
         )
         self.history_button.pack(side="left", padx=(8, 0))
+
+        self.verify_button = ttk.Button(
+            footer,
+            text="修复后自动复核",
+            command=self._auto_verify,
+            state="disabled",
+        )
+        self.verify_button.pack(side="left", padx=(8, 0))
 
         ttk.Button(
             footer,
@@ -822,6 +849,47 @@ class RepairCenter(tk.Toplevel):
                     "-" * 36,
                 ])
 
+        # 修复后自动复核历史。
+        checks = self._get_verification_history()
+        lines.extend([
+            "",
+            "=" * 48,
+            "修复后自动复核记录",
+            "=" * 48,
+            "",
+        ])
+        if not checks:
+            lines.append("当前任务还没有自动复核记录。")
+        else:
+            for check in checks:
+                payload = check.get("payload", {})
+                label = VERIFY_SUGGESTION_LABELS.get(
+                    check.get("suggested_status"), "建议：无法判断"
+                )
+                lines.extend([
+                    "复核编号：{}".format(check.get("id", "")),
+                    "复核时间：{}".format(check.get("created_at", "")),
+                    "规则编号：{}".format(check.get("rule_id", "")),
+                    "复核建议：{}".format(label),
+                    "修复前线索：{} 条；修复后线索：{} 条".format(
+                        payload.get("baseline_count", 0),
+                        payload.get("after_count", 0),
+                    ),
+                    "判断依据：{}".format(
+                        _display(payload.get("reason"))
+                    ),
+                    "用户确认：{}".format(
+                        "已确认解决" if payload.get("confirmed_by_user")
+                        and payload.get("user_status") == "resolved"
+                        else (
+                            "未确认解决"
+                            if payload.get("confirmed_by_user")
+                            else "尚未确认"
+                        )
+                    ),
+                    "-" * 36,
+                ])
+
         self._set_details("\n".join(lines))
 
         self.execute_button.configure(
@@ -841,6 +909,18 @@ class RepairCenter(tk.Toplevel):
         except Exception as exc:
             self._set_status(
                 "读取修复历史失败：{}".format(exc)
+            )
+            return []
+
+    def _get_verification_history(self):
+
+        try:
+            return list_verification_checks(
+                self.session.get("id", "")
+            )
+        except Exception as exc:
+            self._set_status(
+                "读取复核记录失败：{}".format(exc)
             )
             return []
 
@@ -1003,6 +1083,17 @@ class RepairCenter(tk.Toplevel):
         self.refresh_button.configure(state="normal")
         self.history_button.configure(state="normal")
 
+        # 只有执行成功的白名单动作才允许自动复核。
+        if result.get("success"):
+            self._last_repair = {
+                "plan": plan,
+                "executed_at": datetime.now(),
+            }
+            self.verify_button.configure(state="normal")
+        else:
+            self._last_repair = None
+            self.verify_button.configure(state="disabled")
+
         if result.get("success"):
             status = "执行成功"
         elif result.get("execution_status") == "cancelled":
@@ -1067,19 +1158,215 @@ class RepairCenter(tk.Toplevel):
         )
 
     # =====================================================
+    # 修复后自动复核（Verification Loop）
+    # =====================================================
+
+    def _auto_verify(self):
+        """采集修复后的新事件，对比同类异常线索是否仍存在。"""
+        if self._working or self._verifying:
+            messagebox.showwarning(
+                "暂时不能复核",
+                "请等待当前操作完成。",
+                parent=self,
+            )
+            return
+
+        if not self._last_repair:
+            messagebox.showinfo(
+                "无法复核",
+                "请先成功执行一次白名单修复操作。",
+                parent=self,
+            )
+            return
+
+        plan = self._last_repair["plan"]
+
+        # 复核依赖明确的规则编号，否则无法建立基线。
+        if not str(plan.get("rule_id", "")).strip():
+            messagebox.showinfo(
+                "无法复核",
+                "当前修复方案没有关联规则编号，无法自动复核。",
+                parent=self,
+            )
+            return
+
+        confirmed = messagebox.askyesno(
+            "修复后自动复核",
+            (
+                "将重新采集本机最近 10 分钟的 Windows 事件，\n"
+                "用同一套规则检查修复前出现的同类异常是否仍存在。\n\n"
+                "复核只读取系统事件，不会修改任何配置。\n"
+                "结果仅为建议，最终仍需你人工确认。\n\n"
+                "是否现在开始复核？"
+            ),
+            parent=self,
+        )
+        if not confirmed:
+            return
+
+        self._verifying = True
+        self.verify_button.configure(state="disabled")
+        self.refresh_button.configure(state="disabled")
+        self.history_button.configure(state="disabled")
+        self._set_status("正在采集修复后的事件并进行复核……")
+        self._append_details(
+            "\n\n" + "=" * 48
+            + "\n修复后自动复核\n" + "=" * 48
+            + "\n正在采集最近 10 分钟的 Windows 事件，请稍候……"
+        )
+
+        worker = threading.Thread(
+            target=self._verify_worker,
+            args=(plan, self._last_repair["executed_at"]),
+            daemon=True,
+        )
+        worker.start()
+
+    def _verify_worker(self, plan, executed_at):
+        """后台执行复核采集与对比。"""
+        result = None
+        try:
+            # 采集修复时刻前后的一小段窗口：以修复时刻为终点，
+            # 向前回溯 3 分钟以覆盖修复命令执行前后的事件。
+            start = executed_at - timedelta(minutes=3)
+            end = datetime.now() + timedelta(minutes=1)
+
+            events = collect_windows_events(start, end)
+
+            result = build_verification(
+                session=self.session,
+                plan=plan,
+                after_events=events,
+                after_log_records=[],
+                after_since=executed_at.isoformat(timespec="seconds"),
+            )
+            result["verified_at"] = datetime.now().isoformat(timespec="seconds")
+
+            try:
+                save_verification_check(
+                    self.session.get("id", ""),
+                    plan,
+                    result,
+                )
+            except Exception as exc:
+                result["audit_warning"] = (
+                    "复核记录保存失败：{}".format(exc)
+                )
+
+        except Exception as exc:
+            result = {
+                "suggested_status": "inconclusive",
+                "reason": "复核过程发生错误：{}".format(exc),
+                "notice": "请人工验证原故障是否解决。",
+                "rule_id": plan.get("rule_id", ""),
+                "plan_title": plan.get("title", ""),
+                "baseline_count": 0,
+                "after_count": 0,
+                "after_data_count": 0,
+                "error": True,
+            }
+
+        try:
+            self.after(
+                0,
+                lambda p=plan, r=result: self._verify_done(p, r),
+            )
+        except (RuntimeError, tk.TclError):
+            pass
+
+    def _verify_done(self, plan, result):
+        """展示复核结果，并请求用户最终确认。"""
+        if self._closing:
+            return
+
+        self._verifying = False
+        self.refresh_button.configure(state="normal")
+        self.history_button.configure(state="normal")
+        self.verify_button.configure(state="normal")
+
+        suggested = result.get("suggested_status", "inconclusive")
+        label = VERIFY_SUGGESTION_LABELS.get(suggested, "建议：无法判断")
+
+        lines = [
+            "",
+            "-" * 48,
+            "复核建议：{}".format(label),
+            "-" * 48,
+            "复核时间：{}".format(result.get("verified_at", "未知")),
+            "修复前同类线索：{} 条".format(
+                result.get("baseline_count", 0)
+            ),
+            "修复后同类线索：{} 条".format(
+                result.get("after_count", 0)
+            ),
+            "修复后采集数据：{} 条".format(
+                result.get("after_data_count", 0)
+            ),
+            "",
+            "判断依据：",
+            _display(result.get("reason")),
+            "",
+            "说明：",
+            _display(result.get("notice")),
+        ]
+
+        if result.get("audit_warning"):
+            lines.extend(["", "审计警告：", result["audit_warning"]])
+
+        self._append_details("\n".join(lines))
+        self._set_status("复核完成：{}".format(label))
+
+        # 复核只是建议，不自动改写故障验证状态。让用户显式确认。
+        user_confirmed = messagebox.askyesno(
+            "复核结果",
+            "{}\n\n{}\n\n{}\n\n你是否确认原故障已经解决？\n"
+            "选择“否”将保留“待人工验证 / 未解决”状态。".format(
+                label,
+                result.get("reason", ""),
+                result.get("notice", ""),
+            ),
+            parent=self,
+        )
+
+        final_status = "resolved" if user_confirmed else "unresolved"
+        result["confirmed_by_user"] = True
+        result["user_status"] = final_status
+
+        # 更新刚才保存的复核记录，写入用户确认结论。
+        try:
+            save_verification_check(
+                self.session.get("id", ""),
+                plan,
+                result,
+            )
+        except Exception:
+            pass
+
+        self._append_details(
+            "\n你的确认：{}\n".format(
+                "已确认故障解决" if user_confirmed else "未确认解决，保留待验证状态"
+            )
+        )
+        self._set_status(
+            "复核完成，用户确认：{}".format(
+                "已解决" if user_confirmed else "未确认解决"
+            )
+        )
+
+    # =====================================================
     # 关闭窗口
     # =====================================================
 
     def _close_window(self):
 
-        if self._working:
+        if self._working or self._verifying:
 
             confirmed = messagebox.askyesno(
                 "确认关闭",
                 (
-                    "修复操作可能仍在后台执行。\n\n"
-                    "关闭窗口不会保证终止已经启动的系统命令，"
-                    "后台结果仍可能写入修复历史。\n\n"
+                    "修复或复核操作可能仍在后台执行。\n\n"
+                    "关闭窗口不会保证终止已经启动的系统命令或采集，"
+                    "后台结果仍可能写入历史记录。\n\n"
                     "确定关闭窗口吗？"
                 ),
                 parent=self,
