@@ -1,4 +1,4 @@
-# BugSnapshot v0.3
+# BugSnapshot v0.3.2
 
 **Windows 故障现场采集、智能辅助诊断与受控修复工具**
 
@@ -288,13 +288,13 @@ Windows 事件采集和部分系统操作依赖 Windows 自带工具。非 Windo
 ### 1. 获取项目
 
 ```powershell
-git clone <你的GitHub仓库地址>
+git clone https://github.com/wt-11-22/BugSnapshot.git
 ```
 
 进入项目目录：
 
 ```powershell
-cd BugSnapshot_v0.3
+cd BugSnapshot
 ```
 
 ### 2. 创建虚拟环境
@@ -381,6 +381,7 @@ python -m unittest discover -s tests -v
 - 修复审计数据库。
 - 故障规则匹配。
 - 不同来源异常线索关联。
+- v0.3.2 本地规则库完整性（ID 唯一、字段齐全）与旧规则不回归测试。
 
 当前开发环境中的测试结果：
 
@@ -584,5 +585,7 @@ BugSnapshot 是一个用于 Windows 故障信息采集、辅助诊断和受控�
 **开发语言：** Python
 
 **运行平台：** Windows
+
+**开源协议：** MIT（见 LICENSE）
 
 **项目定位：** 本地 Windows 故障采集、辅助诊断与受控修复工具
